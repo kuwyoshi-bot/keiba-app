@@ -979,6 +979,7 @@
         ${jRepCard(j, notes)}
         ${comboCard((D.combos || []).filter((c) => c.j === j.name), "jockey")}
         ${jVenueCard(j)}
+        ${jRpCard(j)}
         <section class="card fx"><div class="card-h"><span class="tg f big">数字</span><h2>コースごとの成績</h2><span class="en">Data</span></div>
           ${sec("ふだんより走るコース", "この騎手のふだんの複勝率と比べて、何倍走っているか（＝そのコースが上手い可能性）", lift)}
           ${sec("常連のコース", "そのコースで騎乗数が多い（上位2人）。依頼が集まるのは、得意と見られている証拠でもある", regular)}
@@ -1130,6 +1131,94 @@
       ${a ? `<h4 class="sub">遠征</h4><div class="bbands">${bar("遠征", null, "地元と比べて")}</div><p class="note" style="margin:4px 0 0">遠征だけは<b>地元（${t.aff === "美浦" ? "関東" : "関西"}）と比べて</b>何倍か。わざわざ遠くへ連れて行くときは勝負気配、と言われる。北海道は除いた。</p>` : ""}
       <h4 class="sub">競馬場</h4><div class="bbands">${VEN.map((k) => bar(k)).join("")}</div>
       <p class="note">得意・苦手に出すのは100走以上で ふだんの1.12倍以上／0.88倍以下（競馬場は80走以上で1.15倍／0.85倍）。40走未満は出さず、100走未満は薄く表示。スマート出馬表は1コース上位100厩舎までなので、小さい厩舎は数がもれることがある。</p>
+    </section>`;
+  }
+  // 叩き・乗り替わり（netkeiba のレース結果から数えた）。rows の値は [走数, ふだんの何倍]
+  const RPL = { 初出走: "初出走", 休明1: "休み明け1戦目", 休明2: "休み明け2戦目", 休明3: "休み明け3戦目", 使い4: "4戦目以降", 連闘: "連闘", "中1-2週": "中1〜2週", "中3-5週": "中3〜5週", "中6-9週": "中6〜9週", 継続: "同じ騎手で続戦", 替わり: "乗り替わり", 上位へ: "上位騎手へ替えた", 替わり休明: "休み明けで乗り替わり" };
+  const RPS = { 初出走: "新馬、または地方・海外から", 休明1: "前走から10週以上あいた", 休明2: "休み明けから2走目", 休明3: "休み明けから3走目", 使い4: "続けて使って4走目〜", 連闘: "前走から1週", "中1-2週": "8〜21日", "中3-5週": "22〜42日", "中6-9週": "43〜69日", 継続: "前走と同じ騎手", 替わり: "前走と違う騎手", 上位へ: "勝ち数上位20人以外→上位20人", 替わり休明: "休み明けで、前走と違う騎手" };
+  function rpJudge(rp, keys) {
+    const R = rp.rows, out = { good: [], bad: [] };
+    for (const k of keys) {
+      const x = R[k];
+      if (!x || x[0] < 100) continue;
+      if (x[1] >= 1.12) out.good.push(k);
+      else if (x[1] <= 0.88) out.bad.push(k);
+    }
+    out.good.sort((a, b) => R[b][1] - R[a][1]);
+    out.bad.sort((a, b) => R[a][1] - R[b][1]);
+    return out;
+  }
+  // 厩舎の使い方を一言で
+  function rpType(rp) {
+    const R = rp.rows, v = (k) => (R[k] && R[k][0] >= 100 ? R[k][1] : null);
+    const a = v("休明1"), b = Math.max(v("休明2") || 0, v("休明3") || 0) || null;
+    const out = [];
+    if (a != null && b != null) {
+      if (a >= 1.08 && a - b >= 0.08) out.push("休み明けから仕上げてくる");
+      else if (b >= 1.05 && b - a >= 0.1) out.push("休み明けは叩き台。2〜3戦目で上向く");
+    }
+    const all = D.rpAll;
+    if (all && rp["頭年"]) {
+      const r = rp["頭年"] / all["頭年"];
+      if (r >= 1.12) out.push("どんどん使う");
+      else if (r <= 0.88) out.push("間隔をあけて大事に使う");
+    }
+    return out;
+  }
+  function rpBar(rp, k) {
+    const x = rp.rows[k];
+    if (!x || x[0] < 30) return "";
+    const [n, rel] = x;
+    const cls = n >= 100 ? (rel >= 1.12 ? "hi" : rel <= 0.88 ? "lo" : "") : "";
+    return `<div class="bband cband ${cls}${n < 100 ? " few" : ""}">
+      <span class="bn">${RPL[k] || k}</span>
+      <div class="btrack"><div class="bfill" style="width:${Math.min(rel / 2, 1) * 100}%"></div><i class="bavg" style="left:50%"></i></div>
+      <span class="bv num">${rel.toFixed(2)}倍</span>
+      <span class="bd">${RPS[k] ? RPS[k] + "・" : ""}${n}走</span>
+    </div>`;
+  }
+  const rpChips = (rp, arr, cls) => arr.slice(0, 4).map((k) => `<span class="pill ${cls}">${esc(RPL[k] || k)}<small class="num"> ${rp.rows[k][1].toFixed(2)}倍</small></span>`).join("");
+  const RP_NOTE = "人気から見て、ふつうなら何回3着以内に来るか（期待）と比べた数を、さらにその人の<b>ふだん</b>と比べたもの。1.00倍＝ふだん通り、縦線が1.0倍。人気の馬ばかりでも、人気どおりなら1.0倍に近くなる";
+  function tRpCard(t) {
+    const rp = t.rp;
+    if (!rp) return "";
+    const keys = ["初出走", "休明1", "休明2", "休明3", "使い4", "連闘", "中1-2週", "中3-5週", "中6-9週", "替わり", "継続", "上位へ"];
+    const jd = rpJudge(rp, keys), ty = rpType(rp), all = D.rpAll || {};
+    const g = rpChips(rp, jd.good, "cgood"), b = rpChips(rp, jd.bad, "cbad");
+    return `<section class="card fx"><div class="card-h"><span class="tg f big">数字</span><h2>使い方（叩き・間隔）</h2><span class="en">Rotation</span></div>
+      <p class="note" style="margin:0 0 8px">${RP_NOTE}</p>
+      ${ty.length ? `<div class="pills">${ty.map((x) => `<span class="pill">${esc(x)}</span>`).join("")}</div>` : ""}
+      ${g ? `<h4 class="sub good">走るとき</h4><div class="pills">${g}</div>` : ""}
+      ${b ? `<h4 class="sub bad">走らないとき</h4><div class="pills">${b}</div>` : ""}
+      <div class="jstats" style="margin-top:10px">
+        <div><span>1頭あたり年間</span><b class="num">${rp["頭年"] ? rp["頭年"].toFixed(1) : "-"}走</b></div>
+        <div><span>全体</span><b class="num">${all["頭年"] ? all["頭年"].toFixed(1) : "-"}走</b></div>
+        <div><span>前走からの間隔</span><b class="num">${rp["間隔"] != null ? rp["間隔"] : "-"}日</b></div>
+        <div><span>全体</span><b class="num">${all["間隔"] != null ? all["間隔"] : "-"}日</b></div>
+      </div>
+      <p class="note" style="margin:4px 0 0">間隔は、前走からの日数のまん中の値（中央値）。</p>
+      <h4 class="sub">休み明けから何戦目</h4><div class="bbands">${["初出走", "休明1", "休明2", "休明3", "使い4"].map((k) => rpBar(rp, k)).join("")}</div>
+      <h4 class="sub">前走からの間隔</h4><div class="bbands">${["連闘", "中1-2週", "中3-5週", "中6-9週"].map((k) => rpBar(rp, k)).join("")}</div>
+      <h4 class="sub">騎手を替えたとき</h4><div class="bbands">${["継続", "替わり", "上位へ"].map((k) => rpBar(rp, k)).join("")}</div>
+      <p class="note">「走るとき・走らないとき」に出すのは100走以上で ふだんの1.12倍以上／0.88倍以下。30走未満は出さず、100走未満は薄く表示。netkeiba のレース結果（JRA、約5年）から数えた。</p>
+    </section>`;
+  }
+  function jRpCard(j) {
+    const rp = j.rp;
+    if (!rp) return "";
+    const R = rp.rows, v = (k) => (R[k] && R[k][0] >= 100 ? R[k][1] : null);
+    const a = v("替わり"), c = v("継続");
+    let msg = "";
+    if (a != null && c != null) {
+      if (a - c >= 0.1) msg = "乗り替わりで乗ったときの方が走る（初めての馬でも乗りこなす）";
+      else if (c - a >= 0.1) msg = "続けて乗っている馬の方が走る（馬をつかんでから強い）";
+      else msg = "乗り替わりでも続戦でも、あまり変わらない";
+    }
+    return `<section class="card fx"><div class="card-h"><span class="tg f big">数字</span><h2>乗り替わり</h2><span class="en">Rider change</span></div>
+      <p class="note" style="margin:0 0 8px">${RP_NOTE}</p>
+      ${msg ? `<div class="pills"><span class="pill">${esc(msg)}</span></div>` : ""}
+      <div class="bbands">${["継続", "替わり", "替わり休明"].map((k) => rpBar(rp, k)).join("")}</div>
+      <p class="note">netkeiba のレース結果（JRA、約5年）から数えた。30走未満は出さず、100走未満は薄く表示。</p>
     </section>`;
   }
   function tVenueCard(t) {
@@ -1289,6 +1378,7 @@
         </section>
         ${epiCard(p)}
         ${tCondCard(t)}
+        ${tRpCard(t)}
         ${memo ? `<section class="card"><div class="card-h"><span class="tg rep big">メモ</span><h2>どんな厩舎か</h2><span class="en">Profile</span></div><div class="jrep">${memo}</div>
           <p class="note">数字ではなく、言われていること。下の数字と比べて確かめる。${p["調教"] ? "調教の形は、追い切りの時計（競馬新聞やJRA-VANなど）と見比べて使う。" : ""}</p></section>` : ""}
         ${tPatternCard(t)}
