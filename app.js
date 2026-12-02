@@ -250,18 +250,23 @@
         ${renderMap(v, c)}
         ${renderBuyAvoid(c)}
         ${renderPoints(c)}
+        ${renderWhy(v, c)}
         ${renderSires(c)}
         ${renderTypes(c)}
         ${renderRace(c)}
+        ${renderCaution(c)}
+        ${renderMeet(v, c)}
         ${renderJockeyCard(c)}
         ${renderTrainerCard(c)}
         ${renderPeople(c)}
         ${wet ? "" : renderRain(c)}
+        ${renderSimilar(c)}
         ${renderTrack(v, c)}
         <p class="foot">血統・枠・人気・騎手・母父：スマート出馬表 5年集計（2021.11〜2026.11）<br>脚質：うまめし（2023年〜）／コース図：JRA<br>自分用のメモ。数字は過去の集計で、走数が少ないものは参考程度。</p>
       </article>`;
 
     $view.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => { state.going = b.dataset.g; save(); renderCourse(); });
+    $view.querySelectorAll(".sim").forEach((b) => b.addEventListener("click", () => window.scrollTo(0, 0)));
     $view.querySelectorAll("[data-fav]").forEach((b) => b.onclick = () => {
       const [fv, fl] = b.dataset.fav.split("|");
       state.venue = fv; state.label = fl; state.surface = fl.startsWith("芝") ? "芝" : "ダート"; save(); renderCourse();
@@ -1402,6 +1407,85 @@
         <div class="r"><span class="k">沈む</span><span>${c.heavy.down ? rich(c.heavy.down) : "—"}</span></div>
       </div>
       <p class="note">ふだんと比べた「3着以内に入る割合」の倍率。回数が少ないので参考程度。芝とダートで逆になる理由は<a class="term" href="#lesson/7">レッスン7</a></p></section>`;
+  }
+
+  // ---------- 勉強用：なぜそうなる？・人気馬の注意・開催の進み方・似ているコース ----------
+  const SLOPE_TXT = { 中山: "ゴール前に急坂", 阪神: "ゴール前に急坂", 中京: "直線の入口に急坂", 東京: "直線にゆるい坂", 函館: "ゴール前にゆるい上り", 福島: "小さな起伏" };
+  function renderWhy(v, c) {
+    const sh = c.shape || {};
+    const chips = [
+      sh.toCorner ? `最初のコーナーまで 約${sh.toCorner}m` : "",
+      c.label === "芝1000" ? "直線1000m（コーナーなし）" : sh.straight ? `直線 ${sh.straight}m` : "",
+      SLOPE_TXT[v.name] || "ほぼ平坦",
+      v.turn,
+    ].filter(Boolean).map((x) => `<span class="pill">${esc(x)}</span>`).join("");
+    const items = (c.why || []).map(([r, w]) => `<div class="why"><b>${esc(r)}</b><span>${esc(w)}</span></div>`).join("");
+    return `<section class="card"><div class="card-h"><span class="ico" style="background:var(--accent-soft);color:var(--accent)">?</span><h2>なぜそうなる？</h2><span class="en">Why</span></div>
+      <div class="pills" style="margin-bottom:10px">${chips}</div>
+      ${items || '<p style="margin:0;font-size:14px">枠も脚質も、はっきりしたクセがないコース。コースの形より、馬の力や人気どおりに決まりやすい。</p>'}
+      <p class="note">上の数字（コースの形）と、下の結果（枠・脚質の集計）を結びつけた説明。説明は一般的な理屈で、数字で確かめたものではない。</p></section>`;
+  }
+
+  const SIDE_NM = { in: "内（1〜4番）", mid: "真ん中（5〜8番）", out: "外（9番〜）" };
+  const sig = (x) => (x && x[2] >= 40 ? 1.3 / Math.sqrt(x[2]) : null); // ぶれ幅のめやす
+  function renderCaution(c) {
+    const fd = c.favDraw;
+    if (!fd) return "";
+    const tc = (c.shape || {}).toCorner;
+    const dirt = c.surface === "ダート";
+    const bad = [], good = [];
+    for (const k of ["in", "mid", "out"]) {
+      const x = fd[k], s = sig(x);
+      if (!s) continue;
+      if (x[1] <= 1 - s) bad.push([k, x]);
+      else if (x[1] >= 1 + s) good.push([k, x]);
+    }
+    const reason = (k) => k === "out" && tc && tc <= 300 ? `最初のコーナーまで約${tc}mと短く、外を回らされやすい。`
+      : k === "out" ? "外を回る分、距離をよけいに走る。"
+      : k === "in" && dirt ? "内で前の馬の砂をかぶると、嫌がって走るのをやめる馬がいる。"
+      : k === "in" ? "内で前と横をふさがれ、動きたいときに動けないことがある。" : "";
+    const line = (k, x, b) => `<div class="why ${b ? "bad" : "good"}"><b>人気馬が${SIDE_NM[k]}${b ? "だと、人気ほど走れていない" : "なら、人気以上に走れている"}<span class="num"> ${x[1].toFixed(2)}倍</span></b><span>${b ? reason(k) : ""}${x[0]}走のうち。</span></div>`;
+    const all = ["in", "mid", "out"].filter((k) => fd[k]);
+    const allLow = all.length >= 2 && all.every((k) => fd[k][1] < 0.95);
+    const rows = bad.map(([k, x]) => line(k, x, true)).join("") + good.map(([k, x]) => line(k, x, false)).join("");
+    const theory = (tc && tc <= 300) || (c.lean && c.lean.side === "先行寄り")
+      ? `<div class="why theory"><b>理屈の上での注意（データはまだ）</b><span>スタートが遅い馬や後ろから行く馬が内枠に入ると、前と外をふさがれて外に出せないまま終わることがある。${tc && tc <= 300 ? "最初のコーナーまで短いこのコースでは、とくに起きやすい。" : "前の馬が残りやすいこのコースでは、後ろからだと届かないことも多い。"}</span></div>` : "";
+    return `<section class="card"><div class="card-h"><span class="ico" style="background:var(--red-soft);color:var(--red)">注</span><h2>人気馬の注意ケース</h2><span class="en">Caution</span></div>
+      ${rows || `<p style="margin:0 0 8px;font-size:14px">人気馬（1〜3番人気）は、どの馬番でも${allLow ? "少し人気を下回るが、馬番による差ははっきりしない" : "ほぼ人気どおり。馬番で割り引く必要は小さい"}。</p>`}
+      ${allLow && rows ? '<p style="margin:6px 0 0;font-size:13px">このコースは、人気馬が全体に人気ほど走れていない。</p>' : ""}
+      ${theory}
+      <p class="note">1〜3番人気の馬だけを、馬番で分けて数えたもの。1.00倍＝人気どおり（その人気なら普通は何回3着以内に来るか、と比べた数）。走数が少なくて、たまたまの差かもしれないものは出していない。${fd.merged ? "内回りと外回りを区別できないので、同じ距離の両方を合わせた数字。" : ""}出典：netkeibaのレース結果（2021.12〜2026.11）。</p></section>`;
+  }
+
+  function renderMeet(v, c) {
+    const m = c.meetDraw;
+    if (!m) return "";
+    const B = [["d12", "1〜2日目"], ["d36", "3〜6日目"], ["d7", "7日目〜"]].filter(([b]) => m[b + "_in"] && m[b + "_out"]);
+    if (B.length < 2) return "";
+    const cell = (x) => {
+      const s = 1.3 / Math.sqrt(x[2]);
+      const cls = x[1] >= 1 + s ? "hi" : x[1] <= 1 - s ? "lo" : "";
+      return `<td class="num ${cls}${x[2] < 100 ? " few" : ""}">${x[1].toFixed(2)}</td>`;
+    };
+    const gaps = B.map(([b]) => m[b + "_in"][1] - m[b + "_out"][1]);
+    const d = gaps[gaps.length - 1] - gaps[0];
+    const sum = gaps.every((g) => g >= 0.08) ? "開催を通して、内の馬番が有利" : gaps.every((g) => g <= -0.08) ? "開催を通して、外の馬番が有利"
+      : d <= -0.15 ? "開催が進むと、内が不利になり外が伸びてくる" : d >= 0.15 ? "開催の後半ほど、内の馬番が有利になる" : "開催の進み方による内外の差は、はっきりしない";
+    const turf = c.surface === "芝";
+    return `<section class="card"><div class="card-h"><span class="ico">週</span><h2>開催の前半・後半</h2><span class="en">Meeting</span></div>
+      <p style="margin:0 0 10px;font-size:15px"><b>${sum}</b></p>
+      <table class="meet-t"><thead><tr><th></th><th>内（1〜4番）</th><th>外（9番〜）</th></tr></thead>
+        <tbody>${B.map(([b, nm]) => `<tr><th>${nm}</th>${cell(m[b + "_in"])}${cell(m[b + "_out"])}</tr>`).join("")}</tbody></table>
+      <p class="note">${turf ? "芝は、開催が進むとたくさん走られる内側が傷みやすい。だから「開催の後半は外が伸びる」とよく言われる。ただ、途中で仮柵を外へ動かして（A→B→Cコース）傷んだ所を隠すので、いつも外とは限らない。" : "ダートは芝ほど傷まない。開催の進み方より、雨で砂が締まるか、乾いて深いかの方が効く。"}</p>
+      <p class="note">${v.name}の${turf ? "芝" : "ダート"}の全距離を合わせた数字（1つのコースだけだと走数が足りない）。1.00倍＝人気どおり。緑・赤はたまたまでは出にくい差、薄い字は走数が少なく参考。開催何日目かは、その開催（例：5回中山）の何日目か。出典：netkeibaのレース結果。</p></section>`;
+  }
+
+  function renderSimilar(c) {
+    const s = c.similar || [];
+    if (!s.length) return "";
+    return `<section class="card"><div class="card-h"><span class="ico">似</span><h2>似ているコース</h2><span class="en">Similar</span></div>
+      <div class="sims">${s.map((x) => `<button class="sim" data-fav="${esc(x.venue + "|" + x.label)}"><b>${esc(x.venue)} ${esc(x.label)}</b><span class="pills">${x.common.map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</span></button>`).join("")}</div>
+      <p class="note">ほかの競馬場で、性格（コースの形・枠・脚質・強い父の型・荒れ方）がいくつも重なるコース。似ているコースは、得意な馬も重なりやすい。1つ覚えると、ほかのコースにも当てはめられる。</p></section>`;
   }
 
   function renderTrack(v, c) {

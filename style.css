@@ -766,3 +766,24 @@ details.more[open] > summary { color: var(--muted); }
 .epis { display: grid; gap: 10px; }
 .epi { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.65; color: var(--text2); }
 .epi-i { color: var(--gold); font-size: 12px; margin-top: 3px; flex: none; }
+
+/* 勉強用カード：なぜそうなる？・人気馬の注意・開催の前半後半・似ているコース */
+.why { display: grid; gap: 2px; padding: 9px 0; border-top: 1px solid var(--line, rgba(255,255,255,.08)); font-size: 14px; }
+.why:first-of-type { border-top: 0; padding-top: 0; }
+.why b { font-size: 15px; }
+.why span { color: var(--muted); line-height: 1.6; }
+.why.bad b { color: var(--red); }
+.why.good b { color: var(--accent); }
+.why.theory b { color: var(--muted); }
+.meet-t { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 4px; }
+.meet-t th, .meet-t td { padding: 7px 6px; text-align: center; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
+.meet-t thead th { font-size: 11px; color: var(--muted); font-weight: 600; }
+.meet-t tbody th { text-align: left; font-weight: 600; font-size: 13px; }
+.meet-t td.hi { color: var(--accent); font-weight: 700; }
+.meet-t td.lo { color: var(--red); font-weight: 700; }
+.meet-t td.few { opacity: .55; }
+.sims { display: grid; gap: 8px; }
+.sim { display: grid; gap: 6px; text-align: left; padding: 10px 12px; border-radius: 14px; background: var(--glass2); border: 1px solid var(--line, rgba(255,255,255,.08)); color: inherit; font: inherit; cursor: pointer; }
+.sim b { font-size: 15px; }
+.sim .pills { margin: 0; }
+.sim .pill { font-size: 11px; }
