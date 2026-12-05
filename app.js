@@ -1559,18 +1559,31 @@
       ${view === "card" ? `<div class="seg zseg">${filters}</div>` : ""}
       <p class="empty znone" hidden>見つからない。図鑑にない種牡馬かもしれない</p>
       ${body}`;
+    // 上の切り替え：学ぶ（レッスン・読み物）／図鑑／比べる
+    const bt = ["learn", "zukan", "compare"].includes(state.btab) ? state.btab : "learn";
+    const st = D.study || { reads: [], history: null };
+    const learn = `
+        <section class="card"><div class="card-h"><span class="ico" style="background:var(--accent-soft);color:var(--accent)">学</span><h2>レッスン</h2><span class="en">Lessons</span></div>
+          <div class="lrows">${ls}</div></section>
+        ${st.history ? `<section class="card"><div class="card-h"><span class="ico">史</span><h2>読み物</h2><span class="en">Reading</span></div>
+          <div class="lrows"><a class="lrow" href="#history"><span class="ln">年表</span><span class="lt"><b>${esc(st.history.title)}</b><span>サンデーサイレンスから今まで。今の種牡馬がどこから来たか</span></span><span class="chev">›</span></a></div></section>` : ""}
+        ${st.reads.length ? `<section class="card"><div class="card-h"><span class="ico">表</span><h2>血統表を読む練習</h2><span class="en">${st.reads.length} horses</span></div>
+          <div class="lrows">${st.reads.map((r, i) => `<a class="lrow" href="#read/${esc(r.n)}"><span class="ln num">${String(i + 1).padStart(2, "0")}</span><span class="lt"><b>${esc(r.n)}</b><span>${esc(r.lead)}</span></span><span class="chev">›</span></a>`).join("")}</div>
+          <p class="note">有名な馬の血統表を、父 → 母父 → 母の側の順に読む。</p></section>` : ""}`;
+    const zukan = `<section class="card"><div class="card-h"><span class="ico" style="background:var(--eu-soft);color:var(--eu)">図</span><h2>種牡馬図鑑</h2><span class="en">${D.sires.length} sires</span></div>
+          ${groups}
+        </section>`;
     $view.innerHTML = `
       <div class="fade">
         <div class="page-h"><h1>血統</h1></div>
-        <details class="card lessons-box"${state.lessonsOpen === false ? "" : " open"}><summary class="card-h"><span class="ico" style="background:var(--accent-soft);color:var(--accent)">学</span><h2>レッスン</h2><span class="foldhint"><i class="h-open">タップで折りたたみ</i><i class="h-closed">タップで開く</i></span><span class="fold">▾</span></summary>
-          <div class="lrows">${ls}</div></details>
-        <section class="card"><div class="card-h"><span class="ico" style="background:var(--eu-soft);color:var(--eu)">図</span><h2>種牡馬図鑑</h2><span class="en">${D.sires.length} sires</span></div>
-          ${groups}
-        </section>
+        <div class="seg btab">${[["learn", "学ぶ"], ["zukan", "図鑑"], ["compare", "比べる"]].map(([k, nm]) => `<button data-bt="${k}" class="${bt === k ? "is-active" : ""}">${nm}</button>`).join("")}</div>
+        ${bt === "learn" ? learn : bt === "zukan" ? zukan : renderCompare()}
         <p class="foot">型・系統：血統ビーム公式サイト、スマート出馬表の出馬表<br>数字：スマート出馬表 5年集計（2021.11〜2026.11）</p>
       </div>`;
-    const lb = $view.querySelector(".lessons-box");
-    if (lb) lb.addEventListener("toggle", () => { state.lessonsOpen = lb.open; save(); });
+    $view.querySelectorAll("[data-bt]").forEach((b) => b.onclick = () => { state.btab = b.dataset.bt; save(); renderBloodHome(); });
+    $view.querySelectorAll("[data-cmp]").forEach((el) => el.onchange = () => { state["cmp" + el.dataset.cmp] = el.value; save(); renderBloodHome(); });
+    $view.querySelectorAll("[data-pair]").forEach((b) => b.onclick = () => { [state.cmpA, state.cmpB] = b.dataset.pair.split("|"); save(); renderBloodHome(); });
+    $view.querySelectorAll("[data-swap]").forEach((b) => b.onclick = () => { [state.cmpA, state.cmpB] = [state.cmpB, state.cmpA]; save(); renderBloodHome(); });
     $view.querySelectorAll("[data-z]").forEach((b) => b.onclick = () => { state.zukan = b.dataset.z; save(); renderBloodHome(); });
     $view.querySelectorAll("[data-zv]").forEach((b) => b.onclick = () => { state.zview = b.dataset.zv; save(); renderBloodHome(); });
     // 検索：ひらがなもカタカナに直して、名前に含むものだけ残す（画面は作り直さず、隠すだけ）
@@ -1757,7 +1770,9 @@
             ${s.line !== bigLine(s).name ? `<a class="pill" href="#lesson/3">${esc(s.line)}${s.lineGuess ? "（推定）" : ""}</a>` : ""}
           </div>
           <p class="tagline">${rich(s.tagline)}</p>
+          ${s.rows ? `<button class="btn cmp-go" data-cmpgo="${esc(s.name)}">ほかの馬と比べる ›</button>` : ""}
         </section>
+        ${sireMapCard(s)}
         <section class="card"><div class="card-h"><span class="ico">系</span><h2>血のつながり</h2><span class="en">Family</span></div>${tree}</section>
         ${pedCard(s.name)}
         ${theory}
@@ -1765,6 +1780,130 @@
         ${mfSec}
         ${rain}
         <p class="foot">数字：スマート出馬表 5年集計（2021.11〜2026.11）。雨：同じ集計の重・不良<br>理屈は一般的な考え方と亀谷敬正さんの公開情報をもとにした自分用の解釈。「推定」は未確認</p>
+      </div>`;
+  }
+
+  // ---------- 得意コース地図（競馬場×距離帯のマス目） ----------
+  const BANDS = ["芝短", "芝マ", "芝中", "芝長", "ダ短", "ダ中", "ダ長"];
+  const BAND_HEAD = { 芝短: "短", 芝マ: "マ", 芝中: "中", 芝長: "長", ダ短: "短", ダ中: "中", ダ長: "長" };
+  const bandOfKey = (k) => {
+    const l = k.split("|")[1] || "";
+    const d = +(l.match(/\d+/) || [0])[0];
+    return l.startsWith("芝") ? (d <= 1400 ? "芝短" : d <= 1800 ? "芝マ" : d <= 2200 ? "芝中" : "芝長") : (d <= 1400 ? "ダ短" : d <= 1900 ? "ダ中" : "ダ長");
+  };
+  const heat = (x) => x == null ? "" : x >= 1.25 ? "g2" : x >= 1.08 ? "g1" : x <= 0.8 ? "r2" : x <= 0.92 ? "r1" : "n";
+  function sireGrid(s, small) {
+    if (!s.rows || !s.bands) return "";
+    const cell = {};
+    s.rows.filter((r) => r.n >= 20).forEach((r) => {
+      const key = r.k.split("|")[0] + "|" + bandOfKey(r.k);
+      const c = (cell[key] = cell[key] || { pn: 0, an: 0, best: null });
+      c.pn += r.p * r.n; c.an += r.avg * r.n;
+      if (!c.best || r.p / r.avg > c.best.p / c.best.avg) c.best = r;
+    });
+    const top = BANDS.map((b) => {
+      const B = s.bands[b];
+      const x = B && B[0] >= 100 ? B[2] / D.bandAvg[b] : null;
+      return `<td class="${heat(x)}${B && B[0] < 100 ? " few" : ""}">${x ? `<span class="num">${B[2]}</span>` : ""}</td>`;
+    }).join("");
+    const rows = D.venues.map((v) => `<tr><th>${v.name}</th>${BANDS.map((b) => {
+      const c = cell[v.name + "|" + b];
+      if (!c) return "<td></td>";
+      const x = c.pn / c.an;
+      return `<td class="${heat(x)}"><a href="#course" data-course="${esc(c.best.k)}" aria-label="${esc(cname(c.best.k))}">${small ? "" : `<span class="num">${c.best.p}</span>`}</a></td>`;
+    }).join("")}</tr>`).join("");
+    return `<table class="sgrid${small ? " small" : ""}"><thead><tr><th></th><th colspan="4">芝</th><th colspan="3">ダート</th></tr>
+      <tr><th></th>${BANDS.map((b) => `<th>${BAND_HEAD[b]}</th>`).join("")}</tr></thead>
+      <tbody><tr class="all"><th>全体</th>${top}</tr>${rows}</tbody></table>`;
+  }
+  function sireMapCard(s) {
+    const g = sireGrid(s);
+    if (!g) return "";
+    return `<section class="card"><div class="card-h"><span class="ico" style="background:var(--accent-soft);color:var(--accent)">地</span><h2>得意コース地図</h2><span class="en">Map</span></div>
+      ${g}
+      <div class="sg-leg"><span><i class="g2"></i>かなり得意</span><span><i class="g1"></i>得意</span><span><i class="n"></i>ふつう</span><span><i class="r1"></i>苦手</span><span><i class="r2"></i>かなり苦手</span></div>
+      <p class="note">数字は複勝率（%）で、色はその距離・コースの平均と比べたもの。「全体」の行は全国の合計（100走以上）。下の行は競馬場ごとで、目立って良い・悪いコースだけを数えているので、色のないマスは「目立った数字がない」か「走数が少ない」ところ。マスを押すとそのコースへ。短＝〜1400、マ＝1500〜1800、中＝芝2000〜2200／ダ1500〜1900、長＝それより長い。</p></section>`;
+  }
+
+  // ---------- 2頭を並べて比べる ----------
+  function renderCompare() {
+    const list = D.sires.filter((s) => s.rows && s.bands).sort((a, b) => "日欧米".indexOf(a.type) - "日欧米".indexOf(b.type) || a.name.localeCompare(b.name, "ja"));
+    const A = SIRE[state.cmpA] && SIRE[state.cmpA].rows ? SIRE[state.cmpA] : null;
+    const B = SIRE[state.cmpB] && SIRE[state.cmpB].rows ? SIRE[state.cmpB] : null;
+    const sel = (k, cur) => `<select data-cmp="${k}"><option value="">選ぶ</option>${["日", "欧", "米"].map((t) => `<optgroup label="${TYPE_NAME[t]}">${list.filter((s) => s.type === t).map((s) => `<option ${cur && cur.name === s.name ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    const pairs = ((D.study || {}).pairs || []).filter(([a, b]) => SIRE[a] && SIRE[b]);
+    const pick = `<section class="card"><div class="card-h"><span class="ico">比</span><h2>2頭を並べて比べる</h2><span class="en">Compare</span></div>
+      <div class="cmp-sel">${sel("A", A)}<button class="btn" data-swap aria-label="入れ替える">⇄</button>${sel("B", B)}</div>
+      ${pairs.length ? `<p class="note" style="margin:10px 0 6px">迷いやすい組み合わせ</p><div class="pills">${pairs.map(([a, b]) => `<button class="pill" data-pair="${esc(a + "|" + b)}">${esc(a)} と ${esc(b)}</button>`).join("")}</div>` : ""}</section>`;
+    if (!A || !B) return pick + `<p class="empty">2頭を選ぶと、ここに並びます。種牡馬のページの「ほかの馬と比べる」からも来られます。</p>`;
+    const head = (s, cls) => `<a class="cmp-h ${cls}" href="${sireHref(s.name)}" style="--c:${TYPE_COLOR[s.type]}"><b>${esc(s.name)}</b><span>${TYPE_NAME[s.type]}・${esc(s.line)}</span><span class="muted small">${rich(s.tagline)}</span></a>`;
+    // 距離帯：両方100走以上で3ポイント以上の差があるところを言葉にする
+    const diffs = [];
+    const bands = BANDS.map((b) => {
+      const a = A.bands[b], c = B.bands[b];
+      if (!a && !c) return "";
+      const pa = a ? a[2] : null, pc = c ? c[2] : null;
+      if (a && c && a[0] >= 100 && c[0] >= 100 && Math.abs(pa - pc) >= 3) diffs.push([Math.abs(pa - pc), `${BAND_NAME[b]}は${pa > pc ? A.name : B.name}（${Math.max(pa, pc)}%）の方が上`]);
+      const bar = (p, n, cls) => p == null ? `<div class="cb ${cls}"><span class="muted small">—</span></div>` : `<div class="cb ${cls}${n < 100 ? " few" : ""}"><div class="btrack"><div class="bfill" style="width:${Math.min(p / 50, 1) * 100}%"></div><i class="bavg" style="left:${(D.bandAvg[b] / 50) * 100}%"></i></div><span class="num">${p}%</span></div>`;
+      return `<div class="cmp-b"><span class="bn">${BAND_NAME[b]}</span>${bar(pa, a && a[0], "a")}${bar(pc, c && c[0], "b")}</div>`;
+    }).join("");
+    diffs.sort((x, y) => y[0] - x[0]);
+    const good = (s) => s.rows.filter((r) => r.n >= 20 && r.p > r.avg).sort((x, y) => y.p / y.avg - x.p / x.avg).slice(0, 5)
+      .map((r) => `<a class="wchip" href="#course" data-course="${esc(r.k)}">${esc(cname(r.k))} <b class="num">${r.p}%</b></a>`).join("") || '<span class="muted small">—</span>';
+    const wet = (s) => { const w = s.wet || []; const u = w.filter((x) => x.d === "up").length, d = w.filter((x) => x.d === "down").length; return w.length ? `浮上 ${u}・沈む ${d}` : "—"; };
+    const mf = (s) => { if (!s.mf) return "—"; const b = BANDS.filter((k) => s.mf.bands[k] && s.mf.bands[k][0] >= 100).sort((x, y) => s.mf.bands[y][2] / D.bandAvg[y] - s.mf.bands[x][2] / D.bandAvg[x])[0]; return b ? `いちばん良いのは${BAND_NAME[b]}（${s.mf.bands[b][2]}%）` : "走数が少ない"; };
+    return pick + `
+      <section class="card cmp"><div class="cmp-heads">${head(A, "a")}${head(B, "b")}</div>
+        ${diffs.length ? `<div class="cmp-sum">${diffs.slice(0, 3).map((d) => `<p>・${esc(d[1])}</p>`).join("")}</div>` : '<div class="cmp-sum"><p>距離ごとの成績は、大きな差がない（どれも3ポイント未満）。</p></div>'}
+        <h4 class="sub">距離ごとの複勝率</h4>
+        <div class="cmp-leg"><span class="a">${esc(A.name)}</span><span class="b">${esc(B.name)}</span></div>
+        <div class="cmp-bs">${bands}</div>
+        <p class="note">棒の縦線は、その距離帯全体の平均。薄い棒は100走未満で参考。</p>
+        <h4 class="sub">得意コース地図</h4>
+        <div class="cmp-maps"><div><p class="cmp-n a">${esc(A.name)}</p>${sireGrid(A, true)}</div><div><p class="cmp-n b">${esc(B.name)}</p>${sireGrid(B, true)}</div></div>
+        <h4 class="sub">よく来るコース</h4>
+        <div class="cmp-2"><div class="wchips">${good(A)}</div><div class="wchips">${good(B)}</div></div>
+        <h4 class="sub">雨の日（重・不良で浮上／沈むコースの数）</h4>
+        <div class="cmp-2"><p>${wet(A)}</p><p>${wet(B)}</p></div>
+        <h4 class="sub">母父に入ったとき</h4>
+        <div class="cmp-2"><p>${mf(A)}</p><p>${mf(B)}</p></div>
+      </section>`;
+  }
+
+  // ---------- 読み物：系統の移り変わり ----------
+  function renderHistory() {
+    const h = (D.study || {}).history;
+    if (!h) { go("#blood"); return; }
+    $view.innerHTML = `
+      <div class="fade">
+        ${backBtn()}
+        <section class="lhero"><div class="lnum">READING<span>History</span></div><h1>${esc(h.title)}</h1><p>${esc(h.lead)}</p></section>
+        <section class="card"><ol class="tl">${h.items.map((x) => `
+          <li><span class="tl-y num">${esc(x.y)}</span><div class="tl-b"><b>${esc(x.h)}</b><p>${esc(x.t)}</p>
+            ${x.s.length ? `<div class="chips">${x.s.filter((n) => SIRE[n]).map((n) => `<a class="chip" href="${sireHref(n)}" style="--c:${TYPE_COLOR[SIRE[n].type]}">${esc(n)}</a>`).join("")}</div>` : ""}</div></li>`).join("")}</ol></section>
+        <section class="card"><div class="card-h"><span class="ico" style="background:var(--accent-soft);color:var(--accent)">!</span><h2>なぜこう移ったか</h2><span class="en">Point</span></div><p style="margin:0;font-size:14px;line-height:1.7">${esc(h.point)}</p><p class="note">${esc(h.note)}</p></section>
+      </div>`;
+  }
+
+  // ---------- 読み物：血統表を読む練習 ----------
+  function renderRead(name) {
+    const R = (D.study || {}).reads || [];
+    const i = R.findIndex((r) => r.n === name);
+    if (i < 0) { go("#blood"); return; }
+    const r = R[i], s = SIRE[r.n];
+    const prev = R[i - 1], next = R[i + 1];
+    $view.innerHTML = `
+      <div class="fade">
+        ${backBtn()}
+        <section class="lhero"><div class="lnum num">PEDIGREE ${String(i + 1).padStart(2, "0")}<span>Reading</span></div><h1>${esc(r.n)}</h1><p>${esc(r.lead)}</p></section>
+        ${pedCard(r.n)}
+        <section class="card"><div class="card-h"><span class="ico">読</span><h2>順番に読む</h2><span class="en">Step by step</span></div>
+          <ol class="rsteps">${r.steps.map((x) => `<li><span class="tg w">${esc(x.k)}</span><p>${rich(x.t, { terms: true })}</p></li>`).join("")}</ol>
+          ${s ? `<p class="note"><a class="term" href="${sireHref(s.name)}">${esc(s.name)}の図鑑ページへ</a>（父になってからの成績）</p>` : ""}</section>
+        <nav class="lnav">
+          ${prev ? `<a href="#read/${esc(prev.n)}" class="lprev"><span>‹ 前</span>${esc(prev.n)}</a>` : "<span></span>"}
+          ${next ? `<a href="#read/${esc(next.n)}" class="lnext"><span>次 ›</span>${esc(next.n)}</a>` : "<span></span>"}
+        </nav>
       </div>`;
   }
 
@@ -1840,7 +1979,7 @@
   }
   function back() {
     if (depth > 0) { depth--; history.back(); }
-    else go(/^#sire|^#lesson/.test(curHash()) ? "#blood" : /^#jockey\//.test(curHash()) ? "#jockeys" : /^#trainer\//.test(curHash()) ? "#trainers" : "#course");
+    else go(/^#sire|^#lesson|^#history|^#read/.test(curHash()) ? "#blood" : /^#jockey\//.test(curHash()) ? "#jockeys" : /^#trainer\//.test(curHash()) ? "#trainers" : "#course");
   }
 
   function render() {
@@ -1849,8 +1988,10 @@
     const tab = r === "jockeys" || r === "jockey" ? "jockeys" : r === "trainers" || r === "trainer" ? "trainers" : r === "course" || !r ? "course" : "blood";
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.tab === tab));
     // 図鑑・レッスン・騎手・厩舎のページでは、上の帯に「戻る」を出す
-    document.querySelector(".topbar")?.classList.toggle("sub", r === "sire" || r === "lesson" || r === "jockey" || r === "trainer");
+    document.querySelector(".topbar")?.classList.toggle("sub", r === "sire" || r === "lesson" || r === "history" || r === "read" || r === "jockey" || r === "trainer");
     if (r === "sire") renderSire(arg);
+    else if (r === "history") renderHistory();
+    else if (r === "read") renderRead(arg);
     else if (r === "lesson") renderLesson(+arg);
     else if (r === "blood") renderBlood();
     else if (r === "jockeys") renderJockeys();
@@ -1883,6 +2024,12 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-back]");
     if (b) { e.preventDefault(); back(); return; }
+    const cg = e.target.closest("[data-cmpgo]");
+    if (cg) {
+      const n = cg.dataset.cmpgo;
+      if (state.cmpA !== n) { state.cmpB = state.cmpA && state.cmpA !== n ? state.cmpA : state.cmpB === n ? "" : state.cmpB; state.cmpA = n; }
+      state.btab = "compare"; save(); go("#blood"); return;
+    }
     const a = e.target.closest('a[href^="#"]');
     if (!a) return;
     e.preventDefault();
@@ -1920,6 +2067,21 @@
   render();
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !window.TURFNOTE_NO_SW) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // 新しい版が公開されたら、上に「新しい版があります」を出す。開いたとき・アプリに戻ってきたときに確かめる
+    let hadCtrl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl) showUpdate(); hadCtrl = true; });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(() => {});
+  }
+  function showUpdate() {
+    if (document.querySelector(".updbar")) return;
+    const bar = document.createElement("div");
+    bar.className = "updbar";
+    bar.innerHTML = `<span>新しい版があります</span><button>更新</button>`;
+    bar.querySelector("button").onclick = () => location.reload();
+    document.body.appendChild(bar);
   }
 })();
