@@ -2067,7 +2067,7 @@
   render();
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !window.TURFNOTE_NO_SW) {
-    // 新しい版が公開されたら、上に「新しい版があります」を出す。開いたとき・アプリに戻ってきたときに確かめる
+    // 新しい版が公開されたら、上に「アップデートがあります」を出す。開いたとき・アプリに戻ってきたときに確かめる
     let hadCtrl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl) showUpdate(); hadCtrl = true; });
     navigator.serviceWorker.register("sw.js").then((reg) => {
@@ -2080,7 +2080,7 @@
     if (document.querySelector(".updbar")) return;
     const bar = document.createElement("div");
     bar.className = "updbar";
-    bar.innerHTML = `<span>新しい版があります</span><button>更新</button>`;
+    bar.innerHTML = `<span>アップデートがあります</span><button>更新する</button>`;
     bar.querySelector("button").onclick = () => location.reload();
     document.body.appendChild(bar);
   }
